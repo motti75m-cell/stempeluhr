@@ -110,7 +110,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const today=()=>ds(new Date());
 const nowHM=()=>{const d=new Date();return p2(d.getHours())+':'+p2(d.getMinutes())};
 let S={id:'settings',kind:'settings',job:'a',wage:13.9,limit:603,mini:'a',names:{m:'Mövenpick',a:'Aral'},theme:'auto',accent:'#00a86b',pin:null,absH:{m:8,a:8},vac:{m:0,a:0}};
-let items=[],sb=null,user=null,mode='wait',tab='stempeln',month=today().slice(0,7),zjob='a',dayOpen=null;
+let ljob='a',items=[],sb=null,user=null,mode='wait',tab='stempeln',month=today().slice(0,7),zjob='a',dayOpen=null;
 let F={date:addD(today(),1),job:'m',s:'15:00',e:'22:00',p:30};
 /* ---------- Speicher ---------- */
 const LK='stempeluhr-v1';
@@ -126,6 +126,17 @@ function drop(id){items=items.filter(x=>x.id!==id);saveLocal();if(mode==='db')sb
 /* ---------- Rechnen ---------- */
 const AB={urlaub:['Urlaub','Urlaub'],feiertag:['Feiertag','Feiertag'],krank:['Krank','Krank'],schule:['Berufsschule','Schule'],frei:['Frei (unbezahlt)','Frei'],sonst:['Sonstiges','Sonst.']};
 const absOn=date=>items.filter(x=>x.kind==='abs'&&x.date===date);
+const MW={2024:12.41,2025:12.82,2026:13.9,2027:14.6};
+const mw=y=>{let v=12.41;for(const k in MW)if(+k<=y)v=MW[k];return v};
+const PAY=j=>({...(j==='m'?{type:'month',salary:2967}:{type:'hour',auto:true,wage:13.9}),...(S.pay?.[j]||{})});
+const wageOf=(j,ym)=>{const p=PAY(j);return p.auto!==false?mw(+ym.slice(0,4)):(+p.wage||0)};
+const limOf=ym=>Math.ceil(mw(+ym.slice(0,4))*130/3-1e-9);
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;return ds(new Date(y,Math.floor(n/31)-1,n%31+1))}
+function ftBW(y){const E=easter(y),f=(n,d)=>({n,d});return[f('Neujahr',y+'-01-01'),f('Heilige Drei Könige',y+'-01-06'),f('Karfreitag',addD(E,-2)),f('Ostermontag',addD(E,1)),f('Tag der Arbeit',y+'-05-01'),f('Christi Himmelfahrt',addD(E,39)),f('Pfingstmontag',addD(E,50)),f('Fronleichnam',addD(E,60)),f('Tag der Deutschen Einheit',y+'-10-03'),f('Allerheiligen',y+'-11-01'),f('1. Weihnachtstag',y+'-12-25'),f('2. Weihnachtstag',y+'-12-26')]}
+function ftIn(from,to){const o=[];if(!from||!to)return o;for(let y=+from.slice(0,4);y<=+to.slice(0,4);y++)for(const h of ftBW(y))if(h.d>=from&&h.d<=to)o.push(h);return o}
+const VA=j=>({...(j==='m'?{from:'2027-01-01',to:'2027-07-31',days:18,ft:'all'}:{from:'',to:'',days:0,ft:'none'}),...(S.acc?.[j]||{})});
+function vacInfo(j){const a=VA(j);if(!a.from||!a.to||a.to<a.from)return null;let hs=a.ft==='none'?[]:ftIn(a.from,a.to);if(a.ft==='wd')hs=hs.filter(h=>(pd(h.d).getDay()+6)%7<5);const total=(+a.days||0)+hs.length;if(!total)return null;const tk=items.filter(x=>x.kind==='abs'&&x.job===j&&(x.type==='urlaub'||x.type==='feiertag')&&x.date>=a.from&&x.date<=a.to);const pl=tk.filter(x=>x.date>today()).length;return{a,hs,total,used:tk.length-pl,planned:pl,rest:total-tk.length}}
+const fd2=s=>fdate(s)+s.slice(0,4);
 const dur=x=>{if(x.kind==='abs')return +x.min||0;if(!x.end)return 0;let d=toM(x.end)-toM(x.start);if(d<=0)d+=1440;return d-(+x.pause||0)};
 const running=()=>items.find(x=>x.kind==='work'&&!x.end);
 function runMin(r){const now=Date.now();const pm=(r.pauseMs||0)+(r.pauseTs?now-r.pauseTs:0);return (now-r.startTs-pm)/6e4}
@@ -139,13 +150,13 @@ for(const x of use){const s=dn(date)*1440+toM(x.start);let e=dn(date)*1440+toM(x
 return out.sort((a,b)=>a.s-b.s);
 }
 const workOf=x=>x.e-x.s-x.pause;
-function monthMini(ym){
+function monthMini(ym,j=S.mini){
 const[y,m]=ym.split('-').map(Number);const n=new Date(y,m,0).getDate();let done=0,plan=0;const t=today();
 for(let d=1;d<=n;d++){const date=ym+'-'+p2(d);
-const w=items.filter(x=>x.kind==='work'&&x.date===date&&x.job===S.mini&&x.end);
-const ab=absOn(date).filter(x=>x.job===S.mini).reduce((a,x)=>a+dur(x),0);if(date<=t)done+=ab;else plan+=ab;
+const w=items.filter(x=>x.kind==='work'&&x.date===date&&x.job===j&&x.end);
+const ab=absOn(date).filter(x=>x.job===j).reduce((a,x)=>a+dur(x),0);if(date<=t)done+=ab;else plan+=ab;
 if(w.length)done+=w.reduce((a,x)=>a+dur(x),0);
-else if(date>=t)plan+=items.filter(x=>x.kind==='plan'&&x.date===date&&x.job===S.mini).reduce((a,x)=>a+dur({...x,pause:x.pause||0}),0);
+else if(date>=t)plan+=items.filter(x=>x.kind==='plan'&&x.date===date&&x.job===j).reduce((a,x)=>a+dur({...x,pause:x.pause||0}),0);
 }
 return{done,plan};
 }
@@ -168,8 +179,8 @@ const need=len-p>540?45:len-p>360?30:0;
 if(p<need)R.push(['warn',`Bei ${fm(len-p)} Std. brauchst du mindestens ${need} Min. Pause.`]);
 const mo=addD(date,-((pd(date).getDay()+6)%7));let wk=work;for(let i=0;i<7;i++)wk+=eff(addD(mo,i)).reduce((a,x)=>a+workOf(x),0);
 R.push(wk>2880?['bad',`${fm(wk)} Std. in dieser Woche. Mehr als 48 Std. sind nicht erlaubt.`]:['ok',`${fm(wk)} Std. in dieser Woche (max. 48 Std.).`]);
-if(job===S.mini){const{done,plan}=monthMini(date.slice(0,7));const v=(done+plan+work)/60*S.wage;
-R.push(v>S.limit?['bad',`Minijob: Mit dieser Schicht kommst du im Monat auf ${eur(v)}, über der Grenze von ${eur(S.limit)}.`]:v>S.limit*.9?['warn',`Minijob: ${eur(v)} im Monat, knapp unter ${eur(S.limit)}.`]:['ok',`Minijob: ${eur(v)} im Monat, noch unter ${eur(S.limit)}.`])}
+if(job===S.mini){const{done,plan}=monthMini(date.slice(0,7));const P0=PAY(S.mini),v=P0.type==='month'?+P0.salary||0:(done+plan+work)/60*wageOf(S.mini,date),LIM=limOf(date);
+R.push(v>LIM?['bad',`Minijob: Mit dieser Schicht kommst du im Monat auf ${eur(v)}, über der Grenze von ${eur(LIM)}.`]:v>LIM*.9?['warn',`Minijob: ${eur(v)} im Monat, knapp unter ${eur(LIM)}.`]:['ok',`Minijob: ${eur(v)} im Monat, noch unter ${eur(LIM)}.`])}
 return R;
 }
 function win(date){
@@ -183,7 +194,7 @@ return{t,from:from-base,to:to-base,left:Math.min(left,to-from)};
 const fdate=s=>{const d=pd(s);return WD[(d.getDay()+6)%7]+' '+d.getDate()+'.'+(d.getMonth()+1)+'.'};
 /* ---------- Oberfläche ---------- */
 const IC={stempeln:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',plan:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',zettel:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h4"/>',mini:'<path d="M4 7h16v12H4z"/><path d="M16 13h.01M4 7l3-3h10l3 3"/>',frei:'<path d="M12 21s-7-4.5-7-11a7 7 0 0 1 14 0c0 6.5-7 11-7 11z"/><path d="m9 10 2 2 4-4"/>'};
-const TABS=[['stempeln','Stempeln'],['plan','Dienstplan'],['zettel','Stundenzettel'],['mini','Minijob'],['frei','Freizeit-Check']];
+const TABS=[['stempeln','Stempeln'],['plan','Dienstplan'],['zettel','Stundenzettel'],['mini','Lohn'],['frei','Freizeit-Check']];
 function tabsHTML(){$('#tabs').innerHTML=TABS.map(([k,n])=>`<button data-tab="${k}" aria-current="${tab===k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>${n.replace('Stundenzettel','Zettel').replace('Freizeit-Check','Freizeit')}</button>`).join('')}
 function jobSeg(cur,attr){return `<div class="seg">${['m','a'].map(j=>`<button ${attr}="${j}" aria-pressed="${cur===j}">${J[j].n}</button>`).join('')}</div>`}
 function monthNav(){const[y,m]=month.split('-').map(Number);return `<div class="row" style="justify-content:space-between;margin:6px 0 12px"><button data-mon="-1" aria-label="Vormonat">‹</button><h2 style="font-size:26px">${MON[m-1]} ${y}</h2><button data-mon="1" aria-label="Nächster Monat">›</button></div>`}
@@ -235,7 +246,7 @@ ${vacCard(y)}${monthNav()}
 <p class="mut">Tippe auf einen Tag, um eine Schicht zu planen oder Zeit nachzutragen. <span class="chip cm">${J.m.n}</span> <span class="chip ca">${J.a.n}</span> <span class="chip cx">Abwesenheit</span> · ✓ = gestempelt</p>
 <div class="card"><span class="mut">Gestempelt in ${MON[m-1]}</span><div class="big">${fm(tot)} Std.</div>${atot?`<span class="mut">+ ${fm(atot)} Std. Abwesenheiten (angerechnet)</span>`:''}</div>`;
 }
-function vacCard(y){const js=['m','a'].filter(j=>(+S.vac?.[j]||0)>0);if(!js.length)return'';return `<div class="card row" style="justify-content:space-between;margin-top:0">${js.map(j=>{const u=items.filter(x=>x.kind==='abs'&&x.type==='urlaub'&&x.job===j&&x.date.startsWith(y+'-')).length;return `<div><span class="mut">Resturlaub ${y} · ${J[j].n}</span><div style="font-size:26px;font-weight:800">${S.vac[j]-u} Tage</div><span class="mut">${u} von ${S.vac[j]} genommen</span></div>`}).join('')}</div>`}
+function vacCard(y){const js=['m','a'].map(j=>[j,vacInfo(j)]).filter(x=>x[1]);if(!js.length)return'';return `<div class="card row" style="justify-content:space-between;margin-top:0">${js.map(([j,v])=>`<div><span class="mut">Urlaub ${J[j].n} bis ${fd2(v.a.to)}</span><div style="font-size:26px;font-weight:800">noch ${v.rest} Tage</div><span class="mut">${v.used+v.planned} von ${v.total} eingeplant</span></div>`).join('')}</div>`}
 function openDay(date){dayOpen=date;const its=items.filter(x=>x.date===date).sort((a,b)=>a.start.localeCompare(b.start));const w=win(date);
 $('#sh').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="font-size:26px">${fdate(date)}</h2><button data-close>Schließen</button></div>
 ${its.length?its.map(x=>`<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--ln)"><span><span class="chip ${J[x.job].k}">${J[x.job].n}</span> ${x.kind==='abs'?`<span class="chip cx">${AB[x.type]?.[0]||''}</span> ${fm(dur(x))} Std. angerechnet`:(x.kind==='plan'?'Geplant':'Gestempelt')+' '+x.start+'–'+(x.end||'läuft')+(x.end&&x.kind==='work'?', Pause '+(x.pause||0)+' Min.':'')}</span><button class="del" data-del="${esc(x.id)}">Löschen</button></div>`).join(''):'<p class="mut">Noch nichts an diesem Tag.</p>'}
@@ -254,26 +265,33 @@ function vZettel(){
 const rows=zRows(),tot=rows.reduce((a,x)=>a+dur(x),0),atot=rows.filter(x=>x.kind==='abs').reduce((a,x)=>a+dur(x),0);const[,m]=month.split('-').map(Number);
 return `<style>table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:9px 6px;border-bottom:1px solid var(--ln);text-align:left}th{font-size:13px;color:var(--mut);font-weight:600}td:last-child,th:last-child{text-align:right}tfoot td{font-weight:800;border:0;font-size:18px}</style>
 ${jobSeg(zjob,'data-zjob')}${monthNav()}
-<div class="card" style="background:var(--em);color:#fff"><span>${J[zjob].n} · ${MON[m-1]}</span><div class="big">${fm(tot)} Std.</div>${atot?`<span style="display:block">Arbeit ${fm(tot-atot)} · Abwesenheiten ${fm(atot)}</span>`:''}${zjob===S.mini?`<span>≈ ${eur(tot/60*S.wage)} bei ${eur(S.wage)}/Std.</span>`:''}</div>
+<div class="card" style="background:var(--em);color:#fff"><span>${J[zjob].n} · ${MON[m-1]}</span><div class="big">${fm(tot)} Std.</div>${atot?`<span style="display:block">Arbeit ${fm(tot-atot)} · Abwesenheiten ${fm(atot)}</span>`:''}${PAY(zjob).type==='hour'?`<span>≈ ${eur(tot/60*wageOf(zjob,month))} bei ${eur(wageOf(zjob,month))}/Std.</span>`:''}</div>
 ${rows.length?`<div class="scroll"><table><thead><tr><th>Tag</th><th>Beginn</th><th>Ende</th><th>Pause</th><th>Summe</th></tr></thead><tbody>${rows.map(x=>x.kind==='abs'?`<tr><td>${fdate(x.date)}</td><td colspan="3"><span class="chip cx">${AB[x.type]?.[0]||''}</span></td><td>${fm(dur(x))}</td></tr>`:`<tr><td>${fdate(x.date)}</td><td>${x.start}</td><td>${x.end}</td><td>${x.pause||0}</td><td>${fm(dur(x))}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4">Summe</td><td>${fm(tot)}</td></tr></tfoot></table></div>
 <div class="row" style="margin:14px 0"><button id="copyz">Stundenzettel kopieren</button><span class="mut">Zum Vergleichen mit dem Zettel vom Chef.</span></div>`:'<p class="mut">In diesem Monat noch keine gestempelten Zeiten. Stempeln oder im Dienstplan nachtragen.</p>'}`;
 }
 /* Minijob */
 function vMini(){
-const{done,plan}=monthMini(month),[,m]=month.split('-').map(Number);
-const vd=done/60*S.wage,vp=(done+plan)/60*S.wage,rest=S.limit-vp,pc=x=>Math.min(100,x/S.limit*100);
-return `<style>.bar{height:22px;border-radius:99px;background:var(--card);overflow:hidden;position:relative}.bar i{position:absolute;inset:0 auto 0 0;border-radius:99px}</style>
-${monthNav()}
-<div class="card"><span class="mut">${J[S.mini].n} (Minijob) · ${MON[m-1]}</span>
-<div class="big" style="color:${vp>S.limit?'var(--bad)':'var(--ink)'}">${eur(vp)}</div>
-<p class="mut" style="margin:4px 0 10px">verdient ${eur(vd)} + geplant ${eur(vp-vd)} · Grenze ${eur(S.limit)}</p>
-<div class="bar" role="img" aria-label="${Math.round(pc(vp))} Prozent der Grenze"><i style="width:${pc(vp)}%;background:var(--pk2)"></i><i style="width:${pc(vd)}%;background:var(--em)"></i></div>
-</div>
-<div class="grid2"><div class="card" style="margin:0"><span class="mut">Noch frei bis zur Grenze</span><div style="font-size:28px;font-weight:800;color:${rest<0?'var(--bad)':'var(--emd)'}">${eur(rest)}</div></div>
-<div class="card" style="margin:0"><span class="mut">Das sind noch</span><div style="font-size:28px;font-weight:800">${rest>0?fm(rest/S.wage*60):'0:00'} Std.</div></div></div>
-<div class="card"><h3 style="font-size:20px;margin-bottom:10px">Einstellungen</h3>
-<div class="grid2"><label>Stundenlohn (€)<input type="number" step="0.01" min="0" id="wage" value="${S.wage}"></label><label>Monatsgrenze (€)<input type="number" step="1" min="0" id="limit" value="${S.limit}"></label><label>Minijob ist<select id="mini"><option value="a"${S.mini==='a'?' selected':''}>${J.a.n}</option><option value="m"${S.mini==='m'?' selected':''}>${J.m.n}</option></select></label></div>
-<p class="mut" style="margin-bottom:0">Gespeichert sind 13,90 €/Std. und 603 € Grenze. Trag deinen echten Lohn ein.</p></div>`;
+const j=ljob,p=PAY(j),[y,m]=month.split('-').map(Number),{done,plan}=monthMini(month,j),a=VA(j),big=t=>`<div style="font-size:28px;font-weight:800">${t}</div>`;
+let h=`<style>.bar{height:22px;border-radius:99px;background:var(--bg);overflow:hidden;position:relative}.bar i{position:absolute;inset:0 auto 0 0;border-radius:99px}details summary{cursor:pointer;padding:8px 0}</style>
+${jobSeg(j,'data-ljob')}${monthNav()}`;
+const hc=`<div class="grid2"><div class="card" style="margin:0"><span class="mut">Gearbeitet + angerechnet</span>${big(fm(done)+' Std.')}</div><div class="card" style="margin:0"><span class="mut">Noch geplant</span>${big(fm(plan)+' Std.')}</div></div>`;
+if(p.type==='hour'){const w=wageOf(j,month),vd=done/60*w,vp=(done+plan)/60*w;
+h+=`<div class="card"><span class="mut">${J[j].n} · ${MON[m-1]} ${y} · ${eur(w)}/Std.${p.auto!==false?' (Mindestlohn '+y+')':''}</span><div class="big">${eur(vp)}</div><p class="mut" style="margin:6px 0 0">verdient ${eur(vd)} + geplant ${eur(vp-vd)} · brutto</p></div>${hc}`;
+if(j===S.mini){const L=limOf(month),rest=L-vp,pc=x=>Math.min(100,x/L*100);
+h+=`<div class="card"><span class="mut">Minijob-Grenze ${y}: ${eur(L)} im Monat</span><div class="bar" role="img" aria-label="${Math.round(pc(vp))} Prozent der Grenze" style="margin:10px 0"><i style="width:${pc(vp)}%;background:var(--pk2)"></i><i style="width:${pc(vd)}%;background:var(--em)"></i></div><div class="grid2"><div><span class="mut">Noch frei</span><div style="font-size:26px;font-weight:800;color:${rest<0?'var(--bad)':'var(--emd)'}">${eur(rest)}</div></div><div><span class="mut">Das sind noch</span><div style="font-size:26px;font-weight:800">${rest>0&&w>0?fm(rest/w*60):'0:00'} Std.</div></div></div></div>`}}
+else{const sl=+p.salary||0,t=done+plan;
+h+=`<div class="card"><span class="mut">${J[j].n} · ${MON[m-1]} ${y} · Monatsgehalt</span><div class="big">${eur(sl)}</div><p class="mut" style="margin:6px 0 0">brutto pro Monat${t>=4800?` · bei ${fm(t)} Std. ca. ${eur(sl/(t/60))} pro Stunde`:''}</p></div>${hc}`}
+const v=vacInfo(j);
+if(v)h+=`<div class="card"><h3 style="font-size:20px;margin-bottom:10px">Urlaubskonto bis ${fd2(v.a.to)}</h3><div class="grid2"><div><span class="mut">Noch einplanen</span><div style="font-size:36px;font-weight:800;line-height:1.1;color:${v.rest<0?'var(--bad)':'var(--emd)'}">${v.rest} Tage</div></div><div><span class="mut">Anspruch</span>${big(v.total+' Tage')}<span class="mut">${+v.a.days||0} Urlaub + ${v.hs.length} Feiertage</span></div></div><p class="mut" style="margin:10px 0 0">${v.used} genommen · ${v.planned} schon geplant. Urlaub oder Feiertag trägst du im Dienstplan ein.</p>${v.hs.length?`<details><summary class="mut">Feiertage im Zeitraum (Baden-Württemberg)</summary>${v.hs.map(x=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--ln);padding:6px 0"><span>${fd2(x.d)}</span><span class="mut">${x.n}</span></div>`).join('')}</details>`:''}</div>`;
+h+=`<div class="card"><h3 style="font-size:20px;margin-bottom:10px">Einstellungen ${J[j].n}</h3>
+<div class="grid2"><label>Bezahlung<select id="p_type"><option value="hour"${p.type==='hour'?' selected':''}>Stundenlohn</option><option value="month"${p.type==='month'?' selected':''}>Monatsgehalt</option></select></label>
+${p.type==='hour'?`<label>Stundenlohn<select id="p_auto"><option value="1"${p.auto!==false?' selected':''}>Mindestlohn (automatisch)</option><option value="0"${p.auto===false?' selected':''}>Eigener Lohn</option></select></label>${p.auto===false?`<label>Eigener Lohn (€/Std.)<input id="p_wage" type="number" step="0.01" min="0" value="${+p.wage||0}"></label>`:''}`:`<label>Monatsgehalt brutto (€)<input id="p_sal" type="number" step="1" min="0" value="${+p.salary||0}"></label>`}
+<label>Minijob ist<select id="mini"><option value="a"${S.mini==='a'?' selected':''}>${J.a.n}</option><option value="m"${S.mini==='m'?' selected':''}>${J.m.n}</option></select></label></div>
+<h3 style="font-size:17px;margin:16px 0 8px">Urlaubskonto</h3>
+<div class="grid2"><label>Von<input id="v_from" type="date" value="${a.from}"></label><label>Bis<input id="v_to" type="date" value="${a.to}"></label><label>Urlaubstage<input id="v_days" type="number" min="0" value="${+a.days||0}"></label><label>Feiertage dazu (BW)<select id="v_ft">${[['all','alle Feiertage'],['wd','nur Mo–Fr'],['none','keine']].map(([k,n])=>`<option value="${k}"${a.ft===k?' selected':''}>${n}</option>`).join('')}</select></label></div>
+<button id="savepay" class="pri" style="margin-top:12px">Speichern</button>
+<p class="mut" style="margin-bottom:0">Mindestlohn 2026: 13,90 € · ab 2027: 14,60 €. Minijob-Grenze 2026: 603 € · ab 2027: 633 €.</p></div>`;
+return h;
 }
 /* Freizeit-Check */
 function vFrei(){
@@ -309,8 +327,8 @@ function vEinst(){return `<style>.sw{width:48px;height:48px;border-radius:50%;pa
 <div class="card"><h3 style="font-size:20px;margin-bottom:6px">PIN-Code</h3><p class="mut" style="margin-top:0">${S.pin?'Die App ist mit einem PIN geschützt.':'Noch kein PIN. Mit PIN fragt die App beim Öffnen danach.'}</p>
 <div class="grid2"><label>Neuer PIN (4–8 Ziffern)<input id="pin1" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label><label>PIN wiederholen<input id="pin2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label></div>
 <div class="row" style="margin-top:10px"><button id="setpin" class="pri">${S.pin?'PIN ändern':'PIN festlegen'}</button>${S.pin?'<button id="lockn">Jetzt sperren</button><button id="delpin" class="del">PIN entfernen</button>':''}</div></div>
-<div class="card"><h3 style="font-size:20px;margin-bottom:6px">Abwesenheiten</h3><p class="mut" style="margin-top:0">So viele Stunden werden für einen Tag Urlaub, Feiertag, Krank oder Schule angerechnet. Urlaubstage auf 0 lassen, wenn du sie nicht zählen willst.</p>
-<div class="grid2"><label>Std./Tag ${J.m.n}<input id="ah_m" type="number" step="0.25" min="0" value="${+S.absH?.m||8}"></label><label>Std./Tag ${J.a.n}<input id="ah_a" type="number" step="0.25" min="0" value="${+S.absH?.a||8}"></label><label>Urlaubstage/Jahr ${J.m.n}<input id="vc_m" type="number" min="0" value="${+S.vac?.m||0}"></label><label>Urlaubstage/Jahr ${J.a.n}<input id="vc_a" type="number" min="0" value="${+S.vac?.a||0}"></label></div>
+<div class="card"><h3 style="font-size:20px;margin-bottom:6px">Abwesenheiten</h3><p class="mut" style="margin-top:0">So viele Stunden werden für einen Tag Urlaub, Feiertag, Krank oder Schule angerechnet. Dein Urlaubskonto stellst du im Bereich Lohn ein.</p>
+<div class="grid2"><label>Std./Tag ${J.m.n}<input id="ah_m" type="number" step="0.25" min="0" value="${+S.absH?.m||8}"></label><label>Std./Tag ${J.a.n}<input id="ah_a" type="number" step="0.25" min="0" value="${+S.absH?.a||8}"></label></div>
 <button id="saveabs" class="pri" style="margin-top:10px">Speichern</button></div>
 <div class="card"><h3 style="font-size:20px;margin-bottom:6px">Konto</h3><p class="mut" style="margin-top:0">Angemeldet als ${esc(user?.email||'')}</p><button id="logout">Abmelden</button></div>
 <div class="card"><h3 style="font-size:20px;margin-bottom:6px">Minijob</h3><p class="mut" style="margin:0">Stundenlohn und Grenze stellst du im Bereich Minijob ein.</p></div>`}
@@ -339,7 +357,9 @@ else if(b.id==='logout'){sb.auth.signOut();try{localStorage.removeItem(LK);sessi
 else if(b.id==='areg')auth('reg');
 else if(b.id==='areset')auth('reset');
 else if(b.id==='lockn'){try{sessionStorage.removeItem('su-ok')}catch(e){}gate()}
-else if(b.id==='saveabs'){const g=i=>Math.max(0,parseFloat($(i).value)||0);S={...S,absH:{m:g('#ah_m'),a:g('#ah_a')},vac:{m:Math.round(g('#vc_m')),a:Math.round(g('#vc_a'))}};put(S);toast('Gespeichert');render()}
+else if(b.id==='saveabs'){const g=i=>Math.max(0,parseFloat($(i).value)||0);S={...S,absH:{m:g('#ah_m'),a:g('#ah_a')}};put(S);toast('Gespeichert');render()}
+else if(d.ljob){ljob=d.ljob;render()}
+else if(b.id==='savepay'){const g=i=>$(i)?.value,n=i=>Math.max(0,parseFloat(g(i))||0),p=PAY(ljob);if(g('#p_wage')!=null)p.wage=n('#p_wage');if(g('#p_sal')!=null)p.salary=n('#p_sal');const f=g('#v_from'),t=g('#v_to');if(f&&t&&t<f)return toast('„Bis“ muss nach „Von“ sein');S={...S,mini:g('#mini')||S.mini,pay:{...(S.pay||{}),[ljob]:p},acc:{...(S.acc||{}),[ljob]:{from:f||'',to:t||'',days:Math.round(n('#v_days')),ft:g('#v_ft')||'all'}}};put(S);toast('Gespeichert');render()}
 else if(d.tab){tab=d.tab;render();scrollTo(0,0)}
 else if(d.mon){const[y,m]=month.split('-').map(Number);const n=new Date(y,m-1+(+d.mon),1);month=n.getFullYear()+'-'+p2(n.getMonth()+1);render()}
 else if(d.sjob){S={...S,job:d.sjob};put(S);render()}
@@ -362,9 +382,9 @@ else put({id:uid(),kind:k,job:f.get('job'),date:dayOpen,start:f.get('start'),end
 function absForm(){const f=$('#addf');if(!f)return;const el=f.elements,k=el.kind.value,ab=k.startsWith('abs:');$('#tgrid').style.display=ab?'none':'';$('#agrid').style.display=ab?'':'none';if(ab)el.hrs.value=k==='abs:frei'?0:(+S.absH?.[el.job.value]||8)}
 document.addEventListener('input',e=>{const t=e.target;
 if(['fdate','fjob','fs','fe','fp'].includes(t.id)){F={date:$('#fdate').value,job:$('#fjob').value,s:$('#fs').value,e:$('#fe').value,p:$('#fp').value};freiRes()}
-if(['wage','limit','mini'].includes(t.id)){const v=t.id==='mini'?t.value:parseFloat(t.value);if(t.id!=='mini'&&!(v>=0))return;S={...S,[t.id]:v};put(S)}
+
 });
-document.addEventListener('change',e=>{if(e.target.closest('#addf')&&['kind','job'].includes(e.target.name))absForm();if(['wage','limit','mini'].includes(e.target.id))render()});
+document.addEventListener('change',e=>{if(e.target.closest('#addf')&&['kind','job'].includes(e.target.name))absForm();if(['p_type','p_auto'].includes(e.target.id)){const p=PAY(ljob);if(e.target.id==='p_type')p.type=e.target.value;else p.auto=e.target.value==='1';S={...S,pay:{...(S.pay||{}),[ljob]:p}};put(S);render()}});
 /* ---------- Start ---------- */
 const CFG={url:'https://cczhswzmgdrceshvmast.supabase.co',key:'sb_publishable_4zcSpP2Mdl9DiqL7L2z34g_09ez_Ctb'};
 function cfg(){let u=CFG.url,k=CFG.key;try{u=u||localStorage.getItem('su-url')||'';k=k||localStorage.getItem('su-key')||''}catch(e){}return{u,k}}
