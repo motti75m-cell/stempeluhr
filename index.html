@@ -130,6 +130,7 @@ const MW={2024:12.41,2025:12.82,2026:13.9,2027:14.6};
 const mw=y=>{let v=12.41;for(const k in MW)if(+k<=y)v=MW[k];return v};
 const PAY=j=>({...(j==='m'?{type:'month',salary:2967}:{type:'hour',auto:true,wage:13.9}),...(S.pay?.[j]||{})});
 const wageOf=(j,ym)=>{const p=PAY(j);return p.auto!==false?mw(+ym.slice(0,4)):(+p.wage||0)};
+const miniJob=()=>{const o=S.mini==='a'?'m':'a';return PAY(S.mini).type==='month'&&PAY(o).type==='hour'?o:S.mini};
 const limOf=ym=>Math.ceil(mw(+ym.slice(0,4))*130/3-1e-9);
 function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;return ds(new Date(y,Math.floor(n/31)-1,n%31+1))}
 function ftBW(y){const E=easter(y),f=(n,d)=>({n,d});return[f('Neujahr',y+'-01-01'),f('Heilige Drei Könige',y+'-01-06'),f('Karfreitag',addD(E,-2)),f('Ostermontag',addD(E,1)),f('Tag der Arbeit',y+'-05-01'),f('Christi Himmelfahrt',addD(E,39)),f('Pfingstmontag',addD(E,50)),f('Fronleichnam',addD(E,60)),f('Tag der Deutschen Einheit',y+'-10-03'),f('Allerheiligen',y+'-11-01'),f('1. Weihnachtstag',y+'-12-25'),f('2. Weihnachtstag',y+'-12-26')]}
@@ -150,7 +151,7 @@ for(const x of use){const s=dn(date)*1440+toM(x.start);let e=dn(date)*1440+toM(x
 return out.sort((a,b)=>a.s-b.s);
 }
 const workOf=x=>x.e-x.s-x.pause;
-function monthMini(ym,j=S.mini){
+function monthMini(ym,j=miniJob()){
 const[y,m]=ym.split('-').map(Number);const n=new Date(y,m,0).getDate();let done=0,plan=0;const t=today();
 for(let d=1;d<=n;d++){const date=ym+'-'+p2(d);
 const w=items.filter(x=>x.kind==='work'&&x.date===date&&x.job===j&&x.end);
@@ -179,7 +180,7 @@ const need=len-p>540?45:len-p>360?30:0;
 if(p<need)R.push(['warn',`Bei ${fm(len-p)} Std. brauchst du mindestens ${need} Min. Pause.`]);
 const mo=addD(date,-((pd(date).getDay()+6)%7));let wk=work;for(let i=0;i<7;i++)wk+=eff(addD(mo,i)).reduce((a,x)=>a+workOf(x),0);
 R.push(wk>2880?['bad',`${fm(wk)} Std. in dieser Woche. Mehr als 48 Std. sind nicht erlaubt.`]:['ok',`${fm(wk)} Std. in dieser Woche (max. 48 Std.).`]);
-if(job===S.mini){const{done,plan}=monthMini(date.slice(0,7));const P0=PAY(S.mini),v=P0.type==='month'?+P0.salary||0:(done+plan+work)/60*wageOf(S.mini,date),LIM=limOf(date);
+if(job===miniJob()){const{done,plan}=monthMini(date.slice(0,7));const P0=PAY(miniJob()),v=P0.type==='month'?+P0.salary||0:(done+plan+work)/60*wageOf(miniJob(),date),LIM=limOf(date);
 R.push(v>LIM?['bad',`Minijob: Mit dieser Schicht kommst du im Monat auf ${eur(v)}, über der Grenze von ${eur(LIM)}.`]:v>LIM*.9?['warn',`Minijob: ${eur(v)} im Monat, knapp unter ${eur(LIM)}.`]:['ok',`Minijob: ${eur(v)} im Monat, noch unter ${eur(LIM)}.`])}
 return R;
 }
@@ -277,7 +278,7 @@ ${jobSeg(j,'data-ljob')}${monthNav()}`;
 const hc=`<div class="grid2"><div class="card" style="margin:0"><span class="mut">Gearbeitet + angerechnet</span>${big(fm(done)+' Std.')}</div><div class="card" style="margin:0"><span class="mut">Noch geplant</span>${big(fm(plan)+' Std.')}</div></div>`;
 if(p.type==='hour'){const w=wageOf(j,month),vd=done/60*w,vp=(done+plan)/60*w;
 h+=`<div class="card"><span class="mut">${J[j].n} · ${MON[m-1]} ${y} · ${eur(w)}/Std.${p.auto!==false?' (Mindestlohn '+y+')':''}</span><div class="big">${eur(vp)}</div><p class="mut" style="margin:6px 0 0">verdient ${eur(vd)} + geplant ${eur(vp-vd)} · brutto</p></div>${hc}`;
-if(j===S.mini){const L=limOf(month),rest=L-vp,pc=x=>Math.min(100,x/L*100);
+if(j===miniJob()){const L=limOf(month),rest=L-vp,pc=x=>Math.min(100,x/L*100);
 h+=`<div class="card"><span class="mut">Minijob-Grenze ${y}: ${eur(L)} im Monat</span><div class="bar" role="img" aria-label="${Math.round(pc(vp))} Prozent der Grenze" style="margin:10px 0"><i style="width:${pc(vp)}%;background:var(--pk2)"></i><i style="width:${pc(vd)}%;background:var(--em)"></i></div><div class="grid2"><div><span class="mut">Noch frei</span><div style="font-size:26px;font-weight:800;color:${rest<0?'var(--bad)':'var(--emd)'}">${eur(rest)}</div></div><div><span class="mut">Das sind noch</span><div style="font-size:26px;font-weight:800">${rest>0&&w>0?fm(rest/w*60):'0:00'} Std.</div></div></div></div>`}}
 else{const sl=+p.salary||0,t=done+plan;
 h+=`<div class="card"><span class="mut">${J[j].n} · ${MON[m-1]} ${y} · Monatsgehalt</span><div class="big">${eur(sl)}</div><p class="mut" style="margin:6px 0 0">brutto pro Monat${t>=4800?` · bei ${fm(t)} Std. ca. ${eur(sl/(t/60))} pro Stunde`:''}</p></div>${hc}`}
