@@ -331,7 +331,7 @@ function vEinst(){return `<style>.sw{width:48px;height:48px;border-radius:50%;pa
 <div class="card"><h3 style="font-size:20px;margin-bottom:6px">Abwesenheiten</h3><p class="mut" style="margin-top:0">So viele Stunden werden für einen Tag Urlaub, Feiertag, Krank oder Schule angerechnet. Dein Urlaubskonto stellst du im Bereich Lohn ein.</p>
 <div class="grid2"><label>Std./Tag ${J.m.n}<input id="ah_m" type="number" step="0.25" min="0" value="${+S.absH?.m||8}"></label><label>Std./Tag ${J.a.n}<input id="ah_a" type="number" step="0.25" min="0" value="${+S.absH?.a||8}"></label></div>
 <button id="saveabs" class="pri" style="margin-top:10px">Speichern</button></div>
-<div class="card"><h3 style="font-size:20px;margin-bottom:6px">Konto</h3><p class="mut" style="margin-top:0">Angemeldet als ${esc(user?.email||'')}</p><button id="logout">Abmelden</button></div>
+<div class="card"><h3 style="font-size:20px;margin-bottom:6px">Konto</h3><p class="mut" style="margin-top:0">Angemeldet als ${esc(user?.email||'')} · Version ${VER}</p><button id="logout">Abmelden</button></div>
 <div class="card"><h3 style="font-size:20px;margin-bottom:6px">Minijob</h3><p class="mut" style="margin:0">Stundenlohn und Grenze stellst du im Bereich Minijob ein.</p></div>`}
 async function hash(p){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('stempeluhr:'+p));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 let typed='';
@@ -416,6 +416,7 @@ render();gate();
 }
 const refresh=()=>{if(user&&document.visibilityState==='visible'){const a=document.activeElement;if(a&&a.matches('input,select'))return;load().then(()=>{if(!$('#sheet').classList.contains('on'))render()})}};
 document.addEventListener('visibilitychange',refresh);setInterval(refresh,60000);
+const VER='2026-12-23d';const upd=async()=>{try{const a=document.activeElement;if(a&&a.matches('input,select')||$('#sheet').classList.contains('on'))return;const t=await (await fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'})).text();if(t.includes("const VER='")&&!t.includes("const VER='"+VER+"'"))location.replace(location.pathname+'?v='+Date.now())}catch(e){}};document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')upd()});setInterval(upd,300000);setTimeout(upd,3000);
 render();
 (async()=>{
 const{u,k}=cfg();
